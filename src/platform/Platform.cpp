@@ -33,6 +33,13 @@ int buttonFromName(const QString& name) {
     return -1;
 }
 
+#if !defined(Q_OS_WIN)
+// 只有 Windows 有 UIPI 这一层权限隔离；X11 / macOS 下进程天然能注入输入，
+// 所以恒为「已具备权限」，界面上也不会出现提权提示条。
+bool isElevated() { return true; }
+bool relaunchElevated() { return false; }
+#endif
+
 quint32 selfPid() {
 #if defined(Q_OS_WIN)
     return static_cast<quint32>(GetCurrentProcessId());

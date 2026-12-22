@@ -103,6 +103,9 @@ jobs:
 
   macos:
     name: macOS (仅可编译)
+    # macOS 只是「保证能编译」，且 arm64 runner 经常排队十几分钟被取消；
+    # 不让它拖住 Windows / Linux 的发版。
+    continue-on-error: true
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -136,7 +139,7 @@ jobs:
   release:
     name: 发布
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows, macos]
+    needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -144,6 +147,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+        continue-on-error: true   # macOS 排队被取消时没有 dmg，不影响其余资产
       - uses: softprops/action-gh-release@v2
         with:
           files: |
@@ -151,3 +155,4 @@ jobs:
             artifacts/windows-package/*
             artifacts/macos-package/*
           generate_release_notes: true
+          fail_on_unmatched_files: false
