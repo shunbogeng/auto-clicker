@@ -57,6 +57,12 @@ void wheel(int steps);
 void key(int vk, bool up, bool extended = false, int scan = 0);
 void keyTap(int vk);
 
+// ---------------- 权限 ----------------
+// Windows 上「管理员权限」决定能不能向同样以管理员权限运行的游戏窗口注入输入
+// （UIPI 隔离）。其他平台没有这个限制，恒为 true。界面上据此给出提示。
+bool isElevated();
+bool relaunchElevated();   // Windows：以管理员身份重新启动自身；成功返回 true
+
 // ---------------- 截图 ----------------
 QImage grabScreen(const QRect& area);   // 物理像素区域
 QImage grabWindow(quintptr id);         // 整窗（尽量支持被遮挡）

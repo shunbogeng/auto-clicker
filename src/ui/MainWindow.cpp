@@ -7,6 +7,7 @@
 #include "ui/CaptureOverlay.h"
 #include "ui/SettingsDialog.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -67,7 +68,7 @@ QWidget* previewWidget(QLabel*& label, QWidget* parent) {
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    setWindowTitle("连点器 2.0");
+    setWindowTitle(QString("连点器 %1").arg(QCoreApplication::applicationVersion()));
     setAcceptDrops(true);
 
     auto* central = new QWidget(this);
@@ -90,6 +91,30 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     head->addStretch(1);
     head->addWidget(settingsBtn);
 
+    // 权限提示条：只有 Windows 下以普通权限运行时才出现。
+    // 游戏启动器普遍要求管理员权限，普通权限的连点器会被 UIPI 挡住（点不动、热键没反应）。
+    m_adminBar = new QWidget(central);
+    m_adminBar->setStyleSheet("background:#fef3c7;border:1px solid #fde68a;border-radius:6px;");
+    {
+        auto* barLay = new QHBoxLayout(m_adminBar);
+        barLay->setContentsMargins(8, 4, 6, 4);
+        barLay->setSpacing(6);
+        auto* warn = new QLabel("当前为普通权限：游戏内点击与热键会被系统拦截", m_adminBar);
+        warn->setWordWrap(true);
+        warn->setStyleSheet("color:#92400e;font-size:11px;border:none;background:transparent;");
+        auto* restartBtn = new QPushButton("以管理员重启", m_adminBar);
+        restartBtn->setFixedHeight(22);
+        restartBtn->setStyleSheet("font-size:11px;padding:0 8px;");
+        barLay->addWidget(warn, 1);
+        barLay->addWidget(restartBtn);
+        connect(restartBtn, &QPushButton::clicked, this, [] {
+            if (App::instance().restartAsAdmin()) {
+                QTimer::singleShot(200, qApp, &QCoreApplication::quit);
+            }
+        });
+    }
+    m_adminBar->setVisible(!App::instance().elevated());
+
     m_tabs = new QTabWidget(central);
     m_tabs->setStyleSheet(
         "QTabWidget::pane{border:none;background:#ffffff;}"
@@ -104,6 +129,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_hint = hintLabel(QString(), central);
 
     root->addLayout(head);
+    root->addWidget(m_adminBar);
     root->addWidget(m_tabs, 1);
     root->addWidget(m_hint);
     setCentralWidget(central);

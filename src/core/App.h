@@ -28,6 +28,10 @@ public:
     void saveCfg();
     void applyHotkeysNow();   // 配置改了之后重挂热键
 
+    // 权限：Windows 下向管理员权限窗口注入输入需要自身也是管理员（UIPI 隔离）
+    bool elevated() const { return m_elevated; }
+    bool restartAsAdmin();    // 以管理员身份重启；返回 false 表示没成功（可继续用但游戏内会失效）
+
     // 状态
     bool mouseRunning() const;
     bool imageRunning() const;
@@ -78,6 +82,7 @@ private:
 
     Config m_cfg;
     bool m_ready = false;
+    bool m_elevated = true;
     int m_activeTab = 0;
 
     MouseTask* m_mouse = nullptr;

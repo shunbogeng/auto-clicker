@@ -309,6 +309,10 @@ void shutdown() {
 
 QString backendName() { return "macos"; }
 
+// 非 Windows 平台没有 UIPI 这一层，无需提权。
+bool isElevated() { return true; }
+bool relaunchElevated() { return false; }
+
 QRect virtualScreen() {
     QRect r;
     uint32_t count = 0;

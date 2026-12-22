@@ -48,6 +48,7 @@ private:
     QString templatesDirHint();
 
     QTabWidget* m_tabs = nullptr;
+    QWidget* m_adminBar = nullptr;
     QLabel* m_pill = nullptr;
     QLabel* m_hint = nullptr;
     QTimer* m_poll = nullptr;

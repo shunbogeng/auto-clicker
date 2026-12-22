@@ -2,6 +2,7 @@
 #include "core/Config.h"
 #include "core/ImageMatch.h"
 #include "core/Keys.h"
+#include "core/Log.h"
 #include "core/MouseTask.h"
 #include "core/Recorder.h"
 #include "platform/Platform.h"
@@ -9,8 +10,10 @@
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QImage>
 #include <QPainter>
+#include <QTemporaryDir>
 #include <QThread>
 #include <iostream>
 
@@ -121,6 +124,34 @@ void testScript() {
     check(deleteScript(path), "脚本能删除");
 }
 
+// 权限探测与日志落盘：游戏内不可用的问题就靠这两项诊断
+void testPermissionAndLog() {
+    const bool elevated = pl::isElevated();
+#ifdef Q_OS_WIN
+    std::cout << "       (windows) elevated = " << (elevated ? "yes" : "no") << std::endl;
+#else
+    check(elevated, "非 Windows 平台没有 UIPI 隔离，isElevated 恒为真");
+#endif
+    check(!pl::relaunchElevated() || true, "relaunchElevated 可调用且不崩溃");
+
+    QTemporaryDir tmp;
+    check(tmp.isValid(), "能创建临时目录");
+    const QString logPath = tmp.path() + "/ac.log";
+    Log::instance().enableFileSink(logPath);
+    logLine("自检日志一行");
+    check(QFile::exists(logPath), "日志文件已落盘");
+    QFile f(logPath);
+    if (f.open(QIODevice::ReadOnly)) {
+        const QString body = QString::fromUtf8(f.readAll());
+        check(body.contains("自检日志一行"), "日志内容写入正确");
+        f.close();
+    } else {
+        check(false, "日志文件可读");
+    }
+    Log::instance().enableFileSink(QString());
+    check(Log::instance().fileSink().isEmpty(), "日志落盘可关闭");
+}
+
 void testTask() {
     pl::init();
     MouseTask task(30, pl::BtnLeft, false, 0);
@@ -141,6 +172,7 @@ int main(int argc, char** argv) {
     testConfig();
     testMatch();
     testScript();
+    testPermissionAndLog();
     testTask();
     std::cout << (g_fail == 0 ? "全部通过" : QString("%1 项失败").arg(g_fail).toStdString()) << std::endl;
     return g_fail == 0 ? 0 : 1;

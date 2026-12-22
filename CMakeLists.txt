@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AutoClicker VERSION 2.1.0 LANGUAGES CXX)
+project(AutoClicker VERSION 2.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,7 +48,7 @@ target_link_libraries(ac_core PUBLIC
 target_include_directories(ac_core PUBLIC ${OpenCV_INCLUDE_DIRS})
 
 if(WIN32)
-  target_link_libraries(ac_core PUBLIC user32 gdi32 shcore)
+  target_link_libraries(ac_core PUBLIC user32 gdi32 shcore shell32)
 elseif(APPLE)
   target_link_libraries(ac_core PUBLIC
     "-framework Cocoa" "-framework ApplicationServices" "-framework CoreGraphics"
@@ -71,6 +71,12 @@ set_target_properties(AutoClicker PROPERTIES
   MACOSX_BUNDLE_BUNDLE_NAME "AutoClicker"
   MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.autoclicker"
 )
+
+if(WIN32 AND MSVC)
+  # 权限清单由 src/windows/app.rc 以 RT_MANIFEST 资源形式嵌入（requireAdministrator）。
+  # 必须关掉链接器自动生成的清单，否则两份清单打架、提权声明会丢失。
+  target_link_options(AutoClicker PRIVATE "/MANIFEST:NO")
+endif()
 
 # ---- tests ----------------------------------------------------------------
 add_executable(ac_target_window tests/target_window.cpp)

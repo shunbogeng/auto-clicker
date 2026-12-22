@@ -15,6 +15,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 #include <winuser.h>
 
 namespace ac {
@@ -24,6 +25,8 @@ namespace {
 
 bool g_inited = false;
 int g_vx = 0, g_vy = 0, g_vw = 0, g_vh = 0;
+
+constexpr DWORD PATH_MAX_W = 4096;
 
 WORD vkToWin(int vk) { return WORD(vk); }
 
@@ -261,6 +264,38 @@ void shutdown() {
 }
 
 QString backendName() { return "win32"; }
+
+bool isElevated() {
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
+    TOKEN_ELEVATION el{};
+    DWORD len = 0;
+    const BOOL ok = GetTokenInformation(tok, TokenElevation, &el, sizeof(el), &len);
+    CloseHandle(tok);
+    return ok && el.TokenIsElevated != 0;
+}
+
+bool relaunchElevated() {
+    wchar_t path[PATH_MAX_W] = {0};
+    if (GetModuleFileNameW(nullptr, path, PATH_MAX_W) == 0) return false;
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = L"runas";          // 触发 UAC 提权
+    sei.lpFile = path;
+    sei.lpParameters = L"--elevated";
+    sei.lpDirectory = nullptr;
+    sei.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&sei)) {
+        logLine(QString("以管理员身份重启失败（错误码 %1）：%2")
+                    .arg(int(GetLastError()))
+                    .arg(GetLastError() == ERROR_CANCELLED ? "你在 UAC 提示里点了取消"
+                                                           : "系统拒绝提权"));
+        return false;
+    }
+    if (sei.hProcess) CloseHandle(sei.hProcess);
+    return true;
+}
 QRect virtualScreen() { init(); return QRect(g_vx, g_vy, g_vw, g_vh); }
 QSize screenSize() { init(); return QSize(g_vw, g_vh); }
 

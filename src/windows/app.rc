@@ -1,2 +1,7 @@
 #include <windows.h>
+
 IDI_ICON1 ICON "../../assets/icon.ico"
+
+// 应用程序清单（RT_MANIFEST，资源 ID 1）：声明 requireAdministrator。
+// 没有它时进程是普通权限，无法向管理员权限的游戏窗口注入模拟输入。
+1 24 "app.manifest"

@@ -165,7 +165,9 @@ pwsh -File packaging\windows\sign_selfsigned.ps1 -ExePath .\dist\AutoClicker\Aut
 
 - **Linux Wayland**：Wayland 不允许普通程序全局注入输入 / 截屏 / 抓全局热键。请用 X11 会话（登录界面选 "X11"），或在 XWayland 下运行（部分功能仍会受限）。
 - **macOS**：必须在「系统设置 → 隐私与安全性」里授予「辅助功能」和「屏幕录制」权限，否则点击无效、截图是黑屏。默认未签名，首次打开需要在「隐私与安全性」里允许。
-- **Windows**：系统限制后台程序抢前台，`activateWindow` 里做了 Alt 键绕行 + TOPMOST 闪现，仍可能被部分全屏独占游戏挡住。
+- **Windows 权限（重要）**：Windows 有 UIPI 隔离——普通权限进程不能向**以管理员运行**的窗口发送模拟键鼠输入，管理员窗口在前台时也收不到它注册的全局热键。游戏启动器普遍要求管理员权限，所以连点器打包时在清单里声明了 `requireAdministrator`（见 `src/windows/app.manifest`），启动会请求一次 UAC；请在弹窗里点「是」。以普通权限运行时界面顶部会出现黄色提示条，可点「以管理员重启」。
+- **Windows**：系统限制后台程序抢前台，`activateWindow` 里做了 Alt 键绕行 + TOPMOST 闪现，仍可能被部分全屏独占游戏挡住；**独占全屏**（Fullscreen Exclusive）下建议改成「无边框窗口 / 窗口化」。
+- **Windows 反作弊**：带内核级反作弊的游戏（部分网游）会主动拦截模拟输入，这是游戏的防护设计，任何连点器都绕不过去，不在本项目能力范围内。
 - 监视窗口模式依赖「能截到目标窗口」：Windows 用 `PrintWindow(PW_RENDERFULLCONTENT)`，Linux 用 `XComposite`，macOS 用 `CGWindowListCreateImage`。极少数使用独占全屏 / 反截屏保护的窗口抓不到画面，日志里会提示。
 
 ## 许可证

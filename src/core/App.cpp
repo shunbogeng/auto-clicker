@@ -41,6 +41,9 @@ bool App::init() {
 
     m_cfg = Config::load();
 
+    // 日志同时落盘，出问题时用户可以把日志文件直接发出来
+    Log::instance().enableFileSink(Config::writableDir() + "/auto-clicker.log");
+
     // 单实例：先看有没有人在听；能连上就把 "show" 发过去然后自己退出
     QLocalSocket probe;
     probe.connectToServer(kServerName);
@@ -75,16 +78,44 @@ bool App::init() {
     connect(m_hotkeys, &Hotkeys::triggered, this, &App::onGlobalHotkey);
     applyHotkeysNow();
 
-    logLine(QString("连点器启动：平台 %1，窗口 %2x%3")
+    m_elevated = pl::isElevated();
+    logLine(QString("连点器启动：平台 %1，窗口 %2x%3，版本 %4")
                 .arg(pl::backendName())
                 .arg(pl::screenSize().width())
-                .arg(pl::screenSize().height()));
+                .arg(pl::screenSize().height())
+                .arg(QCoreApplication::applicationVersion()));
+#ifdef Q_OS_WIN
+    logLine(m_elevated ? "权限：管理员（可以向以管理员运行的游戏窗口注入输入）"
+                       : "权限：普通用户（无法向以管理员运行的窗口注入输入）");
+#else
+    logLine("权限：无需提权（非 Windows 平台没有 UIPI 隔离）");
+#endif
+    if (!m_elevated) {
+        logLine("警告：当前是普通权限。Windows 会拦截普通权限进程向管理员权限的游戏窗口"
+                "发送模拟输入、也不投递全局热键——游戏里会表现为“点不动、热键没反应”。"
+                "请点界面上的「以管理员重启」，或右键 AutoClicker.exe 选择以管理员身份运行。");
+    }
+    logLine(QString("日志文件：%1").arg(Log::instance().fileSink()));
     m_ready = true;
     return true;
 }
 
 void App::saveCfg() {
     m_cfg.save();
+}
+
+bool App::restartAsAdmin() {
+    if (m_elevated) return false;
+    // 先把单实例的管道让出来，否则提权后的新进程会连上自己然后直接退出
+    if (m_server) m_server->close();
+    QLocalServer::removeServer(kServerName);
+    if (!pl::relaunchElevated()) {
+        if (m_server) m_server->listen(kServerName);
+        logLine("提权没有完成，仍以普通权限运行（游戏内模拟输入会失效）");
+        return false;
+    }
+    logLine("正在以管理员身份重启…");
+    return true;
 }
 
 void App::applyHotkeysNow() {
