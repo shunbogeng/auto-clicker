@@ -103,9 +103,8 @@ jobs:
 
   macos:
     name: macOS (仅可编译)
-    # macOS 只是「保证能编译」，且 arm64 runner 经常排队十几分钟被取消；
-    # 不让它拖住 Windows / Linux 的发版。
-    continue-on-error: true
+    # macOS 只是「保证能编译」，arm64 runner 常排队十几分钟被取消；
+    # 发版不依赖它（release 的 needs 只写了 linux + windows），失败也不影响出包。
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -156,3 +155,88 @@ jobs:
             artifacts/macos-package/*
           generate_release_notes: true
           fail_on_unmatched_files: false
+
+  notify:
+    name: 飞书通知
+    # CI 结束后统一推一条到飞书群；成功/失败/被取消都发，失败标红。
+    if: always() && github.event_name != 'pull_request'
+    # 只等真正出包的两个平台：macOS 任务经常排队十几分钟，不能拖慢失败告警
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 推送到飞书自定义机器人
+        env:
+          WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          RES_LINUX: ${{ needs.linux.result }}
+          RES_WINDOWS: ${{ needs.windows.result }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "未配置 FEISHU_WEBHOOK，跳过通知"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          webhook = os.environ["WEBHOOK"]
+          res = {k: os.environ.get(k, "") for k in ("RES_LINUX", "RES_WINDOWS")}
+          labels = {"RES_LINUX": "Linux", "RES_WINDOWS": "Windows"}
+          mark = {"success": "✅", "failure": "❌", "cancelled": "⏭️", "skipped": "⏭️", "": "⏭️"}
+
+          results = list(res.values())
+          if "failure" in results:
+              head, template = "❌ CI 失败", "red"
+          elif "cancelled" in results or "" in results:
+              head, template = "⚠️ CI 部分未跑完", "orange"
+          else:
+              head, template = "✅ CI 全部通过", "green"
+
+          repo = os.environ["REPO"]
+          sha = os.environ["SHA"][:7]
+          ref = os.environ["REF_NAME"]
+          run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
+
+          lines = [
+              f"**仓库**：{repo}",
+              f"**触发**：{os.environ['EVENT']} · {ref} · `{sha}` · @{os.environ['ACTOR']}",
+              "**结果**：" + "　".join(
+                  f"{labels[k]} {mark.get(res[k], res[k])}" for k in ("RES_LINUX", "RES_WINDOWS")
+              ),
+              "**macOS**：单独任务（仅验证可编译，不阻塞发版）",
+          ]
+
+          card = {
+              "msg_type": "interactive",
+              "card": {
+                  "config": {"wide_screen_mode": True},
+                  "header": {
+                      "template": template,
+                      "title": {"tag": "plain_text", "content": f"{head} · {repo}"},
+                  },
+                  "elements": [
+                      {"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(lines)}},
+                      {"tag": "action", "actions": [{
+                          "tag": "button",
+                          "text": {"tag": "plain_text", "content": "查看运行详情"},
+                          "type": "primary",
+                          "url": run_url,
+                      }]},
+                  ],
+              },
+          }
+
+          req = urllib.request.Request(
+              webhook,
+              data=json.dumps(card).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  print("飞书返回:", r.read().decode()[:200])
+          except Exception as e:
+              print("推送失败:", e)
+          PY
